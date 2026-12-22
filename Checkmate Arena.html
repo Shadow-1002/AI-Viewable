@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Checkmate Engine Arena</title>
+
 <style>
 * { box-sizing: border-box; }
 
@@ -42,9 +43,12 @@ button {
   font-weight: bold;
 }
 
-button:disabled { opacity: .5; cursor: not-allowed; }
-select { background: #eee; }
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
 
+select { background: #eee; }
 .controls { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .status {
@@ -68,15 +72,16 @@ select { background: #eee; }
   text-align: center;
 }
 
-.stat strong { display: block; font-size: 25px; }
-
-table { width: 100%; border-collapse: collapse; }
-td, th { padding: 9px; border-bottom: 1px solid #eee; text-align: left; }
+.stat strong {
+  display: block;
+  font-size: 25px;
+}
 
 .moves {
   max-height: 300px;
   overflow: auto;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
   font-family: monospace;
   line-height: 1.8;
 }
@@ -87,41 +92,57 @@ small { color: #777; }
   text-align: center;
   font-weight: bold;
   color: #4da6ff;
-  margin: 12px 0;
+  margin: 14px 0;
 }
 
+/* Exactly 8 columns and 8 rows */
 #liveBoard {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  width: 100%;
-  max-width: 560px;
-  aspect-ratio: 1;
-  margin: 15px auto;
-  border: 3px solid #292929;
-  border-radius: 4px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: min(100%, 560px);
+  aspect-ratio: 1 / 1;
+  margin: 18px auto;
+  border: 5px solid #292929;
+  border-radius: 9px;
   overflow: hidden;
+  box-shadow: 0 4px 14px #29292920;
 }
 
 .square {
+  min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 1;
-  font-size: clamp(22px, 6vw, 54px);
   position: relative;
+  aspect-ratio: 1;
+  padding: 0;
   user-select: none;
 }
 
-.light { background: #f0d9b5; }
-.dark { background: #b58863; }
+.light { background: #f5f7fa; }
+.dark { background: #9da9b5; }
+
+.piece {
+  display: block;
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+  pointer-events: none;
+}
 
 .lastMove {
-  box-shadow: inset 0 0 0 5px #4da6ff;
+  box-shadow: inset 0 0 0 4px #4da6ff;
+  background-color: #c9e5ff;
 }
 
 #lastMove {
   text-align: center;
   font-family: monospace;
+  color: #292929;
+  font-size: 14px;
+  margin-top: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -183,10 +204,22 @@ small { color: #777; }
     <h2>Tournament results</h2>
 
     <div class="stats">
-      <div class="stat"><strong id="played">0</strong><small>Games</small></div>
-      <div class="stat"><strong id="wins13">0</strong><small>1.3 wins</small></div>
-      <div class="stat"><strong id="wins20">0</strong><small>2.0 wins</small></div>
-      <div class="stat"><strong id="draws">0</strong><small>Draws</small></div>
+      <div class="stat">
+        <strong id="played">0</strong>
+        <small>Games</small>
+      </div>
+      <div class="stat">
+        <strong id="wins13">0</strong>
+        <small>1.3 wins</small>
+      </div>
+      <div class="stat">
+        <strong id="wins20">0</strong>
+        <small>2.0 wins</small>
+      </div>
+      <div class="stat">
+        <strong id="draws">0</strong>
+        <small>Draws</small>
+      </div>
     </div>
 
     <p id="scoreline">
@@ -216,6 +249,7 @@ small { color: #777; }
   </section>
 </main>
 
+<!-- These files must be in the same folder as this file -->
 <iframe id="engine13" src="v1.3.html" style="display:none"></iframe>
 <iframe id="engine20" src="v2.0.html" style="display:none"></iframe>
 
@@ -231,54 +265,141 @@ let results = [];
 const START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-const pieceSymbols = {
-  K:"♔", Q:"♕", R:"♖", B:"♗", N:"♘", P:"♙",
-  k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟"
-};
+/* =========================================================
+   ORIGINAL PROJECT CHECKMATE PIECE ARTWORK
+   Copied from Checkmate 1.3
+========================================================= */
 
-function setStatus(message) {
-  $("status").textContent = message;
+function pieceSVG(p) {
+  const white = p === p.toUpperCase();
+
+  const fill = white ? "#f4edda" : "#303640";
+  const stroke = white ? "#555044" : "#e4e0d5";
+  const detail = white ? "#b3a88e" : "#89919b";
+
+  const shapes = {
+    K: `<path d="M45 8h10v10h9v8h-9v9H45v-9h-9v-8h9z"/>`,
+
+    Q: `
+      <path d="M28 35L22 15l15 12 13-19 13 19 15-12-6 20z"/>
+      <circle cx="22" cy="12" r="5"/>
+      <circle cx="50" cy="7" r="5"/>
+      <circle cx="78" cy="12" r="5"/>
+    `,
+
+    R: `<path d="M28 12h12v12h20V12h12v28H28z"/>`,
+
+    B: `
+      <path d="M50 8C30 20 37 35 50 42 63 35 70 20 50 8z"/>
+      <path d="M43 18l14 18" stroke="${detail}" stroke-width="4" fill="none"/>
+    `,
+
+    N: `
+      <path d="M30 42Q27 17 53 11Q48 22 70 29L66 43z"/>
+      <circle cx="57" cy="20" r="2" fill="${detail}"/>
+    `,
+
+    P: `<circle cx="50" cy="22" r="13"/>`
+  };
+
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+      <g
+        fill="${fill}"
+        stroke="${stroke}"
+        stroke-width="3.5"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      >
+        ${shapes[p.toUpperCase()]}
+        <path d="M36 43Q50 49 64 43L61 65Q72 68 76 81H24Q28 68 39 65z"/>
+        <path d="M24 81H76" stroke="${detail}" stroke-width="3"/>
+        <path d="M38 72H62" stroke="${detail}" stroke-width="2"/>
+      </g>
+    </svg>
+  `;
 }
+
+function pieceImage(p) {
+  return "data:image/svg+xml;charset=utf-8," +
+    encodeURIComponent(pieceSVG(p));
+}
+
+/* =========================================================
+   BOARD RENDERING
+========================================================= */
 
 function renderBoard(fen, lastMove = "") {
   const board = $("liveBoard");
   const placement = fen.split(/\s+/)[0];
   const ranks = placement.split("/");
-  const squares = [];
 
-  const from = lastMove ? lastMove.slice(0,2) : "";
-  const to = lastMove ? lastMove.slice(2,4) : "";
+  board.innerHTML = "";
 
-  for (let r = 0; r < 8; r++) {
-    let file = 0;
+  const from = lastMove ? lastMove.slice(0, 2) : "";
+  const to = lastMove ? lastMove.slice(2, 4) : "";
 
-    for (const char of ranks[r]) {
+  if (ranks.length !== 8) {
+    console.error("Invalid FEN board:", fen);
+    return;
+  }
+
+  // Expand FEN into exactly 64 board positions.
+  const pieces = [];
+
+  for (const rank of ranks) {
+    for (const char of rank) {
       if (/[1-8]/.test(char)) {
-        file += Number(char);
-        continue;
+        for (let i = 0; i < Number(char); i++) {
+          pieces.push(null);
+        }
+      } else {
+        pieces.push(char);
       }
-
-      const squareName = "abcdefgh"[file] + (8-r);
-      const square = document.createElement("div");
-
-      square.className =
-        "square " + ((r+file)%2===0 ? "light" : "dark");
-
-      if (squareName === from || squareName === to) {
-        square.classList.add("lastMove");
-      }
-
-      square.textContent = pieceSymbols[char] || "";
-      square.title = squareName;
-
-      squares.push(square);
-      file++;
     }
   }
 
-  board.replaceChildren(...squares);
+  if (pieces.length !== 64) {
+    console.error("Board does not contain 64 squares:", pieces.length);
+    return;
+  }
+
+  // Render every square, including empty squares.
+  for (let i = 0; i < 64; i++) {
+    const row = Math.floor(i / 8);
+    const col = i % 8;
+
+    const squareName = "abcdefgh"[col] + (8 - row);
+
+    const square = document.createElement("div");
+
+    square.className =
+      "square " + ((row + col) % 2 === 0 ? "light" : "dark");
+
+    square.title = squareName;
+
+    if (squareName === from || squareName === to) {
+      square.classList.add("lastMove");
+    }
+
+    const p = pieces[i];
+
+    if (p) {
+      const img = document.createElement("img");
+
+      img.className = "piece";
+      img.src = pieceImage(p);
+      img.alt = p;
+      img.draggable = false;
+
+      square.appendChild(img);
+    }
+
+    board.appendChild(square);
+  }
 
   const turn = fen.split(/\s+/)[1];
+
   $("boardInfo").textContent =
     turn === "w" ? "White to move" : "Black to move";
 
@@ -286,8 +407,12 @@ function renderBoard(fen, lastMove = "") {
     lastMove ? "Last move: " + lastMove : "Starting position";
 }
 
+/* =========================================================
+   ENGINE LOADING
+========================================================= */
+
 function waitForFrame(id) {
-  return new Promise((resolve,reject) => {
+  return new Promise((resolve, reject) => {
     const frame = $(id);
     let done = false;
 
@@ -297,39 +422,55 @@ function waitForFrame(id) {
       try {
         const w = frame.contentWindow;
 
-        if (w &&
-            typeof w.searchBest === "function" &&
-            typeof w.positionFromFen === "function") {
+        if (
+          w &&
+          typeof w.searchBest === "function" &&
+          typeof w.positionFromFen === "function"
+        ) {
           done = true;
+          clearInterval(poll);
+          clearTimeout(timeout);
           resolve(w);
         }
-      } catch(e) {}
+      } catch (error) {
+        // Wait for the iframe to finish loading.
+      }
     }
 
-    frame.addEventListener("load",check);
-    check();
-
-    setTimeout(() => {
+    frame.addEventListener("load", check);
+    const poll = setInterval(check, 250);
+    const timeout = setTimeout(() => {
       if (!done) {
         done = true;
-        reject(new Error("Could not access " + id + " engine functions."));
+        clearInterval(poll);
+        reject(new Error(
+          "Could not access " + id +
+          ". Check that the engine file is present and loads correctly."
+        ));
       }
-    },30000);
+    }, 30000);
+
+    check();
   });
 }
+
+/* =========================================================
+   ENGINE HELPERS
+========================================================= */
 
 function fenOf(s) {
   const rows = [];
 
-  for (let r=0;r<8;r++) {
+  for (let r = 0; r < 8; r++) {
     let row = "";
     let empty = 0;
 
-    for (let f=0;f<8;f++) {
-      const p = s.b[r*8+f];
+    for (let f = 0; f < 8; f++) {
+      const p = s.b[r * 8 + f];
 
-      if (!p) empty++;
-      else {
+      if (!p) {
+        empty++;
+      } else {
         if (empty) row += empty;
         empty = 0;
         row += p;
@@ -342,7 +483,7 @@ function fenOf(s) {
 
   const ep = s.ep === -1
     ? "-"
-    : "abcdefgh"[s.ep%8] + (8-Math.floor(s.ep/8));
+    : "abcdefgh"[s.ep % 8] + (8 - Math.floor(s.ep / 8));
 
   return rows.join("/") + " " +
     s.turn + " " +
@@ -350,69 +491,104 @@ function fenOf(s) {
     ep + " " + s.half + " " + s.full;
 }
 
-function inspect(engine,fen) {
+function inspect(engine, fen) {
   const state = engine.positionFromFen(fen);
+
   return {
     state,
     moves: engine.legal(state),
-    check: engine.inCheck(state,state.turn)
+    check: engine.inCheck(state, state.turn)
   };
 }
 
 function clearTable(engine) {
-  if (engine.transpositionTable &&
-      typeof engine.transpositionTable.clear === "function") {
+  if (
+    engine.transpositionTable &&
+    typeof engine.transpositionTable.clear === "function"
+  ) {
     engine.transpositionTable.clear();
   }
 }
 
+function legalMoveList(engine, state) {
+  return engine.legal(state)
+    .map(move => engine.moveToUci(move))
+    .sort();
+}
+
+/* =========================================================
+   ENGINE TEST
+========================================================= */
+
 async function testEngines() {
   $("test").disabled = true;
+  $("start").disabled = true;
+
   setStatus("Testing both engines...");
 
   try {
     const a = await waitForFrame("engine13");
     const b = await waitForFrame("engine20");
 
-    if (b.CheckmateV2 &&
-        typeof b.CheckmateV2.setEvaluator === "function") {
+    // Ensure Model A v4 is selected in Checkmate 2.0.
+    if (
+      b.CheckmateV2 &&
+      typeof b.CheckmateV2.setEvaluator === "function"
+    ) {
       b.CheckmateV2.setEvaluator(true);
     }
 
-    const ma = inspect(a,START_FEN).moves;
-    const mb = inspect(b,START_FEN).moves;
+    const stateA = a.positionFromFen(START_FEN);
+    const stateB = b.positionFromFen(START_FEN);
 
-    if (ma.length !== 20 || mb.length !== 20) {
+    const movesA = a.legal(stateA);
+    const movesB = b.legal(stateB);
+
+    if (movesA.length !== 20 || movesB.length !== 20) {
       throw new Error("Starting-position legal move test failed.");
     }
 
-    const e4 = ma.find(m => a.moveToUci(m)==="e2e4");
-    if (!e4) throw new Error("Could not find e2e4.");
+    const e4 = movesA.find(m => a.moveToUci(m) === "e2e4");
 
-    const nextFen = fenOf(a.apply(a.positionFromFen(START_FEN),e4));
-    const checkA = inspect(a,nextFen);
-    const checkB = inspect(b,nextFen);
-
-    if (checkA.moves.length !== checkB.moves.length) {
-      throw new Error("Engines disagree after e2e4.");
+    if (!e4) {
+      throw new Error("Could not find e2e4.");
     }
 
-    engines = {a,b};
+    const nextFen = fenOf(a.apply(stateA, e4));
+
+    const checkA = inspect(a, nextFen);
+    const checkB = inspect(b, nextFen);
+
+    const legalA = legalMoveList(a, checkA.state);
+    const legalB = legalMoveList(b, checkB.state);
+
+    if (JSON.stringify(legalA) !== JSON.stringify(legalB)) {
+      throw new Error("Engines disagree about legal moves after e2e4.");
+    }
+
+    engines = { a, b };
 
     $("start").disabled = false;
     setStatus("Both engines passed the basic tests.");
-  } catch(error) {
+
+  } catch (error) {
+    engines = {};
     $("start").disabled = true;
     setStatus("Engine test failed: " + error.message);
+
   } finally {
     $("test").disabled = false;
   }
 }
 
+/* =========================================================
+   RESULTS
+========================================================= */
+
 function updateResults() {
-  const w13 = results.filter(x=>x.winner==="13").length;
-  const w20 = results.filter(x=>x.winner==="20").length;
-  const draws = results.filter(x=>x.winner==="draw").length;
+  const w13 = results.filter(x => x.winner === "13").length;
+  const w20 = results.filter(x => x.winner === "20").length;
+  const draws = results.filter(x => x.winner === "draw").length;
 
   $("played").textContent = results.length;
   $("wins13").textContent = w13;
@@ -420,8 +596,8 @@ function updateResults() {
   $("draws").textContent = draws;
 
   $("scoreline").textContent =
-    "Checkmate 1.3: " + (w13+draws/2) +
-    " points · Checkmate 2.0: " + (w20+draws/2) + " points";
+    "Checkmate 1.3: " + (w13 + draws / 2) +
+    " points · Checkmate 2.0: " + (w20 + draws / 2) + " points";
 }
 
 function logGame(message) {
@@ -431,160 +607,210 @@ function logGame(message) {
     log.textContent = "";
   }
 
-  log.textContent += message + "\n";
+  log.textContent += message + "\n\n";
   log.scrollTop = log.scrollHeight;
 }
 
+/* =========================================================
+   DRAW RULES
+========================================================= */
+
 function insufficientMaterial(s) {
   const pieces = s.b.filter(Boolean);
-  const nonKings = pieces.filter(p=>p.toLowerCase()!=="k");
+  const nonKings = pieces.filter(p => p.toLowerCase() !== "k");
 
   if (!nonKings.length) return true;
 
-  if (nonKings.some(p=>["p","r","q"].includes(p.toLowerCase()))) {
+  if (nonKings.some(p => ["p", "r", "q"].includes(p.toLowerCase()))) {
     return false;
   }
 
-  if (nonKings.length===1) return true;
+  if (nonKings.length === 1) return true;
 
-  if (nonKings.every(p=>p.toLowerCase()==="b")) {
+  if (nonKings.every(p => p.toLowerCase() === "b")) {
     const colors = [];
 
-    s.b.forEach((p,i)=>{
-      if (p && p.toLowerCase()==="b") {
-        colors.push(((i>>3)+(i&7))%2);
+    s.b.forEach((p, i) => {
+      if (p && p.toLowerCase() === "b") {
+        colors.push(((i >> 3) + (i & 7)) % 2);
       }
     });
 
-    return colors.every(x=>x===colors[0]);
+    return colors.every(x => x === colors[0]);
   }
 
   return false;
 }
 
-function gameResult(engine,fen,repetitions,ply) {
-  const info = inspect(engine,fen);
+/*
+  whiteEngineId tells us which engine controls White.
+  This makes checkmate winner attribution correct
+  regardless of which engine has White.
+*/
+function gameResult(engine, fen, repetitions, ply, whiteEngineId) {
+  const info = inspect(engine, fen);
 
   if (!info.moves.length) {
     if (info.check) {
+      const winner = info.state.turn === "w"
+        ? (whiteEngineId === "13" ? "20" : "13")
+        : whiteEngineId;
+
       return {
-        winner: info.state.turn==="w" ? "20" : "13",
+        winner,
         reason: "Checkmate"
       };
     }
 
-    return {winner:"draw",reason:"Stalemate"};
+    return { winner: "draw", reason: "Stalemate" };
   }
 
-  if (info.state.half>=100) {
-    return {winner:"draw",reason:"50-move rule"};
+  if (info.state.half >= 100) {
+    return { winner: "draw", reason: "50-move rule" };
   }
 
-  const key = fen.split(" ").slice(0,4).join(" ");
+  const key = fen.split(" ").slice(0, 4).join(" ");
 
-  if ((repetitions[key]||0)>=3) {
-    return {winner:"draw",reason:"Threefold repetition"};
+  if ((repetitions[key] || 0) >= 3) {
+    return { winner: "draw", reason: "Threefold repetition" };
   }
 
   if (insufficientMaterial(info.state)) {
-    return {winner:"draw",reason:"Insufficient material"};
+    return { winner: "draw", reason: "Insufficient material" };
   }
 
-  if (ply>=200) {
-    return {winner:"draw",reason:"Move limit"};
+  if (ply >= 200) {
+    return { winner: "draw", reason: "Move limit" };
   }
 
   return null;
 }
 
+/* =========================================================
+   PLAY ONE GAME
+========================================================= */
+
 async function playGame(number) {
-  const whiteIs13 = number%2===1;
+  const whiteIs13 = number % 2 === 1;
+
   const white = whiteIs13 ? engines.a : engines.b;
   const black = whiteIs13 ? engines.b : engines.a;
 
+  const whiteEngineId = whiteIs13 ? "13" : "20";
+
   let fen = START_FEN;
   let ply = 0;
+
   let repetitions = {};
-  let nodes = {"13":0,"20":0};
+  let nodes = { "13": 0, "20": 0 };
   let moveList = [];
 
   renderBoard(fen);
+
   $("boardInfo").textContent =
     "Game " + number + " — Starting position";
 
   while (running) {
-    const info = inspect(engines.a,fen);
-    const result = gameResult(engines.a,fen,repetitions,ply);
+    const info = inspect(engines.a, fen);
 
-    if (result) return {...result,nodes,moveList};
+    const result = gameResult(
+      engines.a,
+      fen,
+      repetitions,
+      ply,
+      whiteEngineId
+    );
 
-    const isWhite = info.state.turn==="w";
+    if (result) {
+      return { ...result, nodes, moveList, completed: true };
+    }
+
+    const isWhite = info.state.turn === "w";
     const active = isWhite ? white : black;
-    const id = active===engines.a ? "13" : "20";
+    const id = active === engines.a ? "13" : "20";
 
+    // Clear both tables before each move for a fairer comparison.
     clearTable(engines.a);
     clearTable(engines.b);
 
     const depth = Number($("depth").value);
     const time = Number($("time").value);
 
-    const search = active.searchBest(info.state,depth,time);
+    const search = active.searchBest(info.state, depth, time);
 
     if (!search || !search.move) {
       return {
-        winner:"draw",
-        reason:"Engine returned no move",
-        nodes,moveList
+        winner: "draw",
+        reason: "Engine returned no move",
+        nodes,
+        moveList,
+        completed: true
       };
     }
 
     const uci = active.moveToUci(search.move);
-    if (!uci) throw new Error("Invalid engine move.");
 
-    const next = active.apply(info.state,search.move);
-    const nextFen = fenOf(next);
-
-    const other = active===engines.a ? engines.b : engines.a;
-    const otherInfo = inspect(other,nextFen);
-
-    if (otherInfo.moves.length<0) {
-      throw new Error("Position validation failed.");
+    if (!uci) {
+      throw new Error("Invalid engine move returned.");
     }
 
-    nodes[id] += Number(search.nodes||0);
+    const next = active.apply(info.state, search.move);
+    const nextFen = fenOf(next);
+
+    // Confirm both engines understand the resulting position.
+    const other = active === engines.a ? engines.b : engines.a;
+    const otherInfo = inspect(other, nextFen);
+
+    const activeMoves = legalMoveList(active, next);
+    const otherMoves = legalMoveList(other, otherInfo.state);
+
+    if (JSON.stringify(activeMoves) !== JSON.stringify(otherMoves)) {
+      throw new Error(
+        "Engines disagree about legal moves after " + uci
+      );
+    }
+
+    nodes[id] += Number(search.nodes || 0);
     moveList.push(uci);
 
     fen = nextFen;
     ply++;
 
-    renderBoard(fen,uci);
+    renderBoard(fen, uci);
 
     $("boardInfo").textContent =
       "Game " + number + " — " +
-      (next.turn==="w" ? "White" : "Black") +
+      (next.turn === "w" ? "White" : "Black") +
       " to move — " +
       (isWhite ? "White" : "Black") + " played";
 
     setStatus(
       "Game " + number +
-      " · " + (isWhite?"White":"Black") +
+      " · " + (isWhite ? "White" : "Black") +
       " played " + uci +
-      " · Depth " + (search.depth||0) +
-      " · Nodes " + (search.nodes||0)
+      " · Depth " + (search.depth || 0) +
+      " · Nodes " + (search.nodes || 0)
     );
 
-    const key = fen.split(" ").slice(0,4).join(" ");
-    repetitions[key] = (repetitions[key]||0)+1;
+    const key = fen.split(" ").slice(0, 4).join(" ");
+    repetitions[key] = (repetitions[key] || 0) + 1;
 
-    await new Promise(resolve=>setTimeout(resolve,0));
+    // Allow the browser to update the board between moves.
+    await new Promise(resolve => setTimeout(resolve, 0));
   }
 
+  // An interrupted game is NOT recorded as a draw.
   return {
-    winner:"draw",
-    reason:"Tournament stopped",
-    nodes,moveList
+    completed: false,
+    reason: "Tournament stopped",
+    nodes,
+    moveList
   };
 }
+
+/* =========================================================
+   TOURNAMENT
+========================================================= */
 
 async function startTournament() {
   if (running) return;
@@ -595,6 +821,7 @@ async function startTournament() {
   }
 
   running = true;
+
   $("start").disabled = true;
   $("test").disabled = true;
   $("stop").disabled = false;
@@ -602,56 +829,77 @@ async function startTournament() {
   const total = Number($("games").value);
 
   try {
-    for (let i=results.length+1;i<=total && running;i++) {
-      setStatus("Starting game "+i+" of "+total+"...");
+    for (
+      let i = results.length + 1;
+      i <= total && running;
+      i++
+    ) {
+      setStatus("Starting game " + i + " of " + total + "...");
 
       const result = await playGame(i);
 
+      // Do not count a partially played game.
+      if (!result.completed) {
+        break;
+      }
+
       results.push({
-        game:i,
-        winner:result.winner,
-        reason:result.reason
+        game: i,
+        winner: result.winner,
+        reason: result.reason
       });
 
       updateResults();
 
       const winnerText =
-        result.winner==="draw" ? "Draw" :
-        result.winner==="13" ? "Checkmate 1.3 wins" :
-        "Checkmate 2.0 wins";
+        result.winner === "draw"
+          ? "Draw"
+          : result.winner === "13"
+            ? "Checkmate 1.3 wins"
+            : "Checkmate 2.0 wins";
 
       logGame(
-        "Game "+i+": "+winnerText+
-        " ("+result.reason+")\n"+
-        "Moves: "+result.moveList.join(" ")
+        "Game " + i + ": " + winnerText +
+        " (" + result.reason + ")\n" +
+        "Moves: " + result.moveList.join(" ") +
+        "\nNodes — 1.3: " + result.nodes["13"] +
+        " · 2.0: " + result.nodes["20"]
       );
     }
-  } catch(error) {
-    setStatus("Tournament error: "+error.message);
+
+  } catch (error) {
+    setStatus("Tournament error: " + error.message);
   }
 
   running = false;
+
   $("stop").disabled = true;
   $("test").disabled = false;
   $("start").disabled = false;
 
-  if (results.length>=total) {
+  if (results.length >= total) {
     setStatus("Tournament finished.");
   } else {
     setStatus("Tournament stopped. Completed results retained.");
   }
 }
 
-$("test").addEventListener("click",testEngines);
-$("start").addEventListener("click",startTournament);
+/* =========================================================
+   BUTTONS AND INITIALISATION
+========================================================= */
 
-$("stop").addEventListener("click",()=>{
+$("test").addEventListener("click", testEngines);
+$("start").addEventListener("click", startTournament);
+
+$("stop").addEventListener("click", () => {
   running = false;
+  $("stop").disabled = true;
   setStatus("Stopping after the current move...");
 });
 
 renderBoard(START_FEN);
 testEngines();
+
 </script>
 </body>
 </html>
