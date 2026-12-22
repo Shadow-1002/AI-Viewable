@@ -411,13 +411,23 @@ function renderBoard(fen, lastMove = "") {
    ENGINE LOADING
 ========================================================= */
 
+
 function waitForFrame(id) {
   return new Promise((resolve, reject) => {
     const frame = $(id);
-    let done = false;
+    const started = Date.now();
+    let finished = false;
+
+    function fail(message) {
+      if (finished) return;
+      finished = true;
+      clearInterval(poll);
+
+      reject(new Error(message));
+    }
 
     function check() {
-      if (done) return;
+      if (finished) return;
 
       try {
         const w = frame.contentWindow;
@@ -425,34 +435,47 @@ function waitForFrame(id) {
         if (
           w &&
           typeof w.searchBest === "function" &&
-          typeof w.positionFromFen === "function"
+          typeof w.positionFromFen === "function" &&
+          typeof w.legal === "function" &&
+          typeof w.apply === "function"
         ) {
-          done = true;
+          finished = true;
           clearInterval(poll);
-          clearTimeout(timeout);
           resolve(w);
+          return;
+        }
+
+        if (Date.now() - started > 30000) {
+          const doc = frame.contentDocument;
+
+          const details = doc
+            ? "Page: " + doc.location.href +
+              " | Title: " + doc.title
+            : "Could not access iframe document.";
+
+          fail(
+            id + " did not expose its engine functions. " +
+            details
+          );
         }
       } catch (error) {
-        // Wait for the iframe to finish loading.
+        if (Date.now() - started > 30000) {
+          fail(
+            id + " could not be accessed. " + error.message
+          );
+        }
       }
     }
 
-    frame.addEventListener("load", check);
-    const poll = setInterval(check, 250);
-    const timeout = setTimeout(() => {
-      if (!done) {
-        done = true;
-        clearInterval(poll);
-        reject(new Error(
-          "Could not access " + id +
-          ". Check that the engine file is present and loads correctly."
-        ));
-      }
-    }, 30000);
+    frame.addEventListener("error", () => {
+      fail(id + " failed to load.");
+    });
 
+    const poll = setInterval(check, 200);
     check();
   });
 }
+
 
 /* =========================================================
    ENGINE HELPERS
